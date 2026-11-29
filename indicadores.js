@@ -765,4 +765,52 @@
       { k: 'queda', t: 'Queda máx' }, { k: 'p95', t: 'Queda projetada' }, { k: 'ct', t: 'Ctt' }, { k: 'capital', t: 'Capital sugerido' }, { k: 'retMes', t: 'Retorno % mês' }, { k: 'alav', t: 'Alavanca robusta' }],
       rows.map(x => Object.assign({}, x, { verT: VER[x.ver].t })));
   };
+
+  /* ================= INPUTS x MERCADO (29/11: revisão semanal de inputs + referência do estudo de preço médio) ================= */
+  R.inputs = host => {
+    const D = P.D, I = D.inp, E = D.estudo, esc = F.esc;
+    const dBr = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
+    const sinal = v => v == null ? '–' : (v > 0 ? '+' : '') + F.n0(v);
+    const selo = v => { const c = /testar/.test(v) ? 'warn' : /aguardar/.test(v) ? 'info' : /informativo/.test(v) ? 'info' : /virou|piorou/.test(v) ? 'bad' : /melhorou|manter/.test(v) ? 'good' : 'info';
+      return v ? `<span class="selo ${c}"><i>●</i> ${esc(v)}</span>` : ''; };
+    let h = '';
+    if (!I) h += `<div class="card"><div class="vazio">A revisão semanal de inputs ainda não rodou. Ela roda na rotina das 18:45 às sextas (ou se a última tem mais de 6 dias).</div></div>`;
+    else {
+      const M = I.mercado, nSug = I.pika.filter(x => x.ver === 'testar copia').length, nPi = I.outros.filter(x => /virou|piorou/.test(x.flag)).length;
+      h += `<div class="card"><div class="cab"><h2>Inputs x mercado</h2><span class="sub">revisão de ${esc(I.gerado.slice(8, 10) + '/' + I.gerado.slice(5, 7) + ' ' + I.gerado.slice(11))} · janela ${dBr(I.de)} a ${dBr(I.ate)} (${I.pregoes} pregões, ${I.sinais} sinais reais)</span></div>
+        <div class="sub">Os inputs atuais ainda servem para o mercado de agora? Sugestão aqui é sempre <b>criar cópia no simulador</b> e julgar com 20 pregões; nada é mudado no Profit. Leitura técnica dos números dos robôs, não recomendação financeira.</div></div>`;
+      h += `<div class="tiles">${P.tile('Amplitude do dia, últimos 20', F.n0(M.amp20) + ' pts', `mediana 09–18h · histórico ${F.n0(M.ampHist)}`)}${P.tile('Últimos 10 / 40', `${F.n0(M.amp10)} / ${F.n0(M.amp40)}`, 'pts, mediana')}
+        ${P.tile('Índice devolve mais em', M.melhorD + ' pts', 'distância de médio com mais volta na janela')}${P.tile('Pika4: sugestões de cópia', `${nSug} de ${I.pika.length}`, 'passaram na validação cruzada')}${P.tile('Outros robôs que pioraram', nPi, 'últimos 20 x 20 anteriores')}</div>`;
+      // quanto o índice volta
+      const linV = (rot, arr) => `<tr><td class="l">${rot}</td>${arr.map(v => `<td style="${v >= 49 ? 'font-weight:700' : ''}">${F.pct(v, 1)}</td>`).join('')}</tr>`;
+      h += `<div class="card"><div class="cab"><h2>Quanto o índice volta depois de andar contra</h2></div>
+        <div class="sub" style="margin-bottom:6px">% de vezes que o preço volta ao preço de entrada depois de andar D pontos contra, antes de andar mais D. Num passeio aleatório essa conta dá ~47–48%; acima disso o índice devolve (bom para preço médio). Negrito = 49% ou mais.</div>
+        <div class="tw"><table class="t"><thead><tr><th class="l">D (pts)</th>${M.D.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${linV('Histórico (desde 11/06)', M.voltaHist)}${linV(`Últimos ${I.pregoes}`, M.voltaJan)}</tbody></table></div>
+        <div class="sub" style="margin-top:8px">Por hora da entrada (D 200, últimos ${I.pregoes}): ${M.horas.map(x => `<b>${esc(x.h)}</b> ${F.pct(x.p, 0)}`).join(' · ')}</div></div>`;
+      // Pika4
+      h += `<div class="card"><div class="cab"><h2>Pika4: geometria atual x vizinhas</h2><span class="sub">${I.carteiras} carteiras Pika4 do simulador fornecem os sinais</span></div>
+        <div class="sub" style="margin-bottom:6px">Cada robô contra 450 variações vizinhas (espaço ×0,7–1,4, alvo ×0,67–1,5, folga ×0,6–1,5, ±1 médio até 5 contratos, fixo x dinâmico). Só sugere se a variação escolhida numa metade da janela ganhar ≥ R$ 20/dia na outra metade, nos dois sentidos. "Modelo" = motor conservador, para comparar geometrias, não o valor real (sem saída por fluxo, regime, parcial/runner).</div>
+        <div class="tw" style="max-height:none"><table class="t"><thead><tr><th class="l">Robô</th><th class="l">Geometria atual</th><th>Modelo R$/dia</th><th>1ª / 2ª metade</th><th>Pior dia</th><th>Melhor espaço</th><th class="l">Veredito</th></tr></thead><tbody>
+        ${I.pika.map(x => `<tr><td class="l"><b>${esc(x.robo)}</b>${x.conta === 'REAL' ? ' <span class="selo bad"><i>●</i> real</span>' : ''}</td><td class="l">${esc(x.atual)}</td><td class="${F.cls(x.modelo)}">${sinal(x.modelo)}</td><td>${sinal(x.m1)} / ${sinal(x.m2)}</td><td class="${F.cls(x.pior)}">${F.n0(x.pior)}</td><td>${x.esp == null ? '–' : x.esp}</td><td class="l">${selo(x.ver)}</td></tr>
+          <tr><td></td><td class="l sub" colspan="6" style="white-space:normal">${esc(x.det)}${x.aviso ? ' · <i>' + esc(x.aviso) + '</i>' : ''}</td></tr>`).join('')}
+        </tbody></table></div></div>`;
+      // demais
+      h += `<div class="card"><div class="cab"><h2>Demais robôs: o mercado mudou para eles?</h2></div>
+        <div class="sub" style="margin-bottom:6px">Sem simulador de inputs ainda: R$/dia dos últimos 20 pregões x 20 anteriores (só robôs com 30+ pregões). "Piorou/melhorou" = diferença de R$ 50/dia ou mais.</div>
+        ${I.outros.length ? `<div class="tw" style="max-height:none"><table class="t"><thead><tr><th class="l">Robô</th><th class="l">Estratégia</th><th>Pregões</th><th>Últ. 20 R$/dia</th><th>20 anteriores</th><th>Histórico</th><th class="l">Sinal</th></tr></thead><tbody>
+        ${I.outros.slice().sort((a, b) => (a.u20 - a.a20) - (b.u20 - b.a20)).map(x => `<tr><td class="l"><b>${esc(x.robo)}</b>${x.conta === 'REAL' ? ' <span class="selo bad"><i>●</i> real</span>' : ''}</td><td class="l">${esc(x.estr)}</td><td>${x.n}</td><td class="${F.cls(x.u20)}">${sinal(x.u20)}</td><td class="${F.cls(x.a20)}">${sinal(x.a20)}</td><td class="${F.cls(x.tudo)}">${sinal(x.tudo)}</td><td class="l">${selo(x.flag)}</td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="vazio">nenhum robô com 30+ pregões fora do Pika4</div>'}</div>`;
+    }
+    // referência: estudo de preço médio
+    if (E) {
+      const razao = (r, p) => p ? Math.round(100 * r / Math.abs(p)) : null;
+      h += `<div class="card"><div class="cab"><h2>Referência: quantos níveis e qual distância de médio</h2><span class="sub">estudo de ${esc(E.data)}</span></div>
+        <div class="sub" style="margin-bottom:6px">${esc(E.fonte)} Célula = retorno por risco (R$/dia ÷ |pior dia| × 100; maior = melhor; negrito = 11 ou mais). Passe o mouse para ver R$/dia e pior dia.</div>
+        <div class="tw"><table class="t"><thead><tr><th class="l">Níveis (contratos)</th>${E.D.map(d => `<th>${d} pts</th>`).join('')}</tr></thead><tbody>
+        ${E.linhas.map(l => `<tr><td class="l">${l.n} (${l.n + 1} ctt)</td>${l.rs.map((r, i) => { const z = razao(r, l.pior[i]); return `<td title="R$/dia ${sinal(r)} · pior dia ${F.n0(l.pior[i])} · grade ${l.n * E.D[i]} pts" style="${z >= 11 ? 'font-weight:700' : ''}" class="${z < 0 ? 'neg' : ''}">${z == null ? '–' : z}</td>`; }).join('')}</tr>`).join('')}
+        </tbody></table></div>
+        <ul class="sub" style="margin:8px 0 0 18px">${E.conclusoes.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`;
+    }
+    host.innerHTML = h;
+  };
 })();

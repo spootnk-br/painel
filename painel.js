@@ -135,7 +135,7 @@
 
   /* ---------------- abas ---------------- */
   const sujo = {};
-  function abrirAba(a) { S.aba = a; salvar(); document.body.classList.toggle('na-decisao', a === 'decisao'); /* a Decisão não usa os filtros: some com eles */ document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.aba === a)); document.querySelectorAll('.aba').forEach(s => s.classList.toggle('on', s.id === 'aba-' + a)); render(true); }
+  function abrirAba(a) { S.aba = a; salvar(); document.body.classList.toggle('na-decisao', a === 'decisao' || a === 'inputs'); /* a Decisão não usa os filtros: some com eles */ document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.aba === a)); document.querySelectorAll('.aba').forEach(s => s.classList.toggle('on', s.id === 'aba-' + a)); render(true); }
   let timer = null;
   function mudou() { salvar(); syncMais(); ['fConta', 'fFamilia', 'fRobo', 'fEstrategia', 'fGrafico'].forEach(id => $(id)._sync && $(id)._sync()); clearTimeout(timer); timer = setTimeout(() => { calcular(); Object.keys(R).forEach(k => sujo[k] = true); render(true); }, 120); }
   function render(force) { const a = S.aba; if (!R[a]) return; if (force || sujo[a]) { sujo[a] = false; const host = $('aba-' + a); try { R[a](host); } catch (e) { host.innerHTML = `<div class="vazio">Erro ao desenhar: ${F.esc(e.message)}</div>`; console.error(e); } } }
