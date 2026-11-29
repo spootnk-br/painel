@@ -358,8 +358,9 @@
     const S = P.S, C = P.CTX, rows = linhas();
     if (!rows.length) { host.innerHTML = '<div class="vazio">Nenhum robô no filtro.</div>'; return; }
     S.abertos = S.abertos || []; S.grafs = S.grafs || [];
-    const por = S.agrupar === 'ampla' ? 'ampla' : 'familia';
-    const chave = x => por === 'ampla' ? (P.ROB[x.r].fa || x.fam) : x.fam;
+    const por = S.agrupar === 'ampla' || S.agrupar === 'nenhum' ? S.agrupar : 'familia';
+    const sem = por === 'nenhum';
+    const chave = x => por === 'ampla' ? (P.ROB[x.r].fa || x.fam) : sem ? '' : x.fam;
     const ultimo = C.dias[C.dias.length - 1];
     const grupos = {}; rows.forEach(x => (grupos[chave(x)] = grupos[chave(x)] || []).push(x));
     const ops = {}; for (const o of C.opsF) (ops[o.r] = ops[o.r] || []).push(o);
@@ -381,21 +382,21 @@
       <td class="${F.cls(o.liq)}">${F.brl(o.liq)}</td><td class="${F.cls(d.porDia)}">${F.brl(d.porDia)}</td><td class="${ult == null ? 'mut' : F.cls(ult)}">${ult == null ? '–' : F.sbrl(ult)}</td>
       <td class="${d.dd > 0 ? 'neg' : ''}">${F.brl(-d.dd)}</td><td>${G.spark(d.v, 100, 22)}</td>`;
     const NC = 11;
-    let h = `<div class="card"><div class="cab"><h2>Robôs por ${por === 'ampla' ? 'grupo amplo' : 'família (estratégia do Profit)'}</h2>
-      <div class="ctrl">Agrupar por <select id="faPor"><option value="familia" ${por === 'familia' ? 'selected' : ''}>Família do Profit (estratégia)</option><option value="ampla" ${por === 'ampla' ? 'selected' : ''}>Grupo amplo (Diver, Pika4, Urano…)</option></select>
-      <button class="btn" id="faAbre">Abrir todas</button><button class="btn" id="faFecha">Fechar todas</button></div></div>
-      <div class="sub" style="margin-bottom:6px">Clique na família para ver os robôs; clique no robô (ou em 📈 da família) para abrir o gráfico aqui mesmo. Período e filtros vêm da faixa do topo. "Últ. pregão" = ${F.dataBrA(P.D.dias[ultimo])}.</div>
+    let h = `<div class="card"><div class="cab"><h2>${sem ? `Todos os robôs (${rows.length}), sem agrupamento` : `Robôs por ${por === 'ampla' ? 'grupo amplo' : 'família (estratégia do Profit)'}`}</h2>
+      <div class="ctrl">Agrupar por <select id="faPor"><option value="familia" ${por === 'familia' ? 'selected' : ''}>Família do Profit (estratégia)</option><option value="ampla" ${por === 'ampla' ? 'selected' : ''}>Grupo amplo (Diver, Pika4, Urano…)</option><option value="nenhum" ${sem ? 'selected' : ''}>Sem agrupamento (robô a robô)</option></select>
+      ${sem ? '' : '<button class="btn" id="faAbre">Abrir todas</button>'}<button class="btn" id="faFecha">${sem ? 'Fechar gráficos' : 'Fechar todas'}</button></div></div>
+      <div class="sub" style="margin-bottom:6px">${sem ? 'Cada linha é um robô; clique no nome da coluna para ordenar e no robô para abrir o gráfico aqui mesmo.' : 'Clique na família para ver os robôs; clique no robô (ou em 📈 da família) para abrir o gráfico aqui mesmo.'} Período e filtros vêm da faixa do topo. "Últ. pregão" = ${F.dataBrA(P.D.dias[ultimo])}.</div>
       <div class="tw" style="max-height:none"><table class="t fam"><thead><tr><th class="l" style="width:26px"></th>${th('nome', 'Nome', 1)}${th('n', 'Pregões')}${th('ops', 'Ops')}${th('assert', 'Assertividade')}${th('pontos', 'Pontos')}${th('liq', 'Saldo líquido')}${th('porDia', 'R$/dia')}${th('ult', 'Últ. pregão')}${th('dd', 'Queda máx')}<th>Curva</th></tr></thead><tbody>`;
     for (const g of G_) {
-      const ab = S.abertos.includes(por + ':' + g.k), gk = 'g:' + por + ':' + g.k;
-      h += `<tr class="fam-g" data-g="${F.esc(g.k)}"><td class="l">${ab ? '▾' : '▸'}</td><td class="l"><b>${F.esc(g.k)}</b> <span class="selo">${g.xs.length} robô${g.xs.length > 1 ? 's' : ''}${g.nAt < g.xs.length ? ` · ${g.xs.length - g.nAt} removido(s)` : ''}</span>
+      const ab = sem || S.abertos.includes(por + ':' + g.k), gk = 'g:' + por + ':' + g.k;
+      if (!sem) h += `<tr class="fam-g" data-g="${F.esc(g.k)}"><td class="l">${ab ? '▾' : '▸'}</td><td class="l"><b>${F.esc(g.k)}</b> <span class="selo">${g.xs.length} robô${g.xs.length > 1 ? 's' : ''}${g.nAt < g.xs.length ? ` · ${g.xs.length - g.nAt} removido(s)` : ''}</span>
         <a class="fam-gbtn" data-gg="${F.esc(gk)}" title="gráfico da família">📈</a></td>${cel(g.d, g.o, g.ult)}</tr>`;
-      if (S.grafs.includes(gk)) h += `<tr class="fam-graf"><td colspan="${NC}"><div id="fg_${hashId(gk)}"></div></td></tr>`;
+      if (!sem && S.grafs.includes(gk)) h += `<tr class="fam-graf"><td colspan="${NC}"><div id="fg_${hashId(gk)}"></div></td></tr>`;
       if (!ab) continue;
       for (const x of g.xs.slice().sort(cmp(false))) {
         const w = P.ROB[x.r].w, aberto = S.grafs.includes(w), ult = isNaN(P.RES[x.r].f[ultimo]) ? null : P.RES[x.r].f[ultimo];
         h += `<tr class="fam-r ${aberto ? 'sel' : ''}" data-w="${w}"><td class="l"></td><td class="l"><span class="fam-ind">${aberto ? '▾' : '▸'}</span> ${F.esc(x.nome)}${P.ROB[x.r].at ? '' : ' <span class="mut">(removido)</span>'} ${M.selosHtml(x.selos, true)}
-          <div class="sub" style="padding-left:16px">${[P.ROB[x.r].g && P.ROB[x.r].g.split('/')[1] + ' min', P.ROB[x.r].mt > 0 && `meta ${F.n0(P.ROB[x.r].mt)} / perda ${F.n0(P.ROB[x.r].pd)}`, 'score ' + Math.round(x.score)].filter(Boolean).join(' · ')}</div></td>${cel(x.d, x.o, ult)}</tr>`;
+          <div class="sub" style="padding-left:16px">${[sem && x.fam, P.ROB[x.r].g &&P.ROB[x.r].g.split('/')[1] + ' min', P.ROB[x.r].mt > 0 && `meta ${F.n0(P.ROB[x.r].mt)} / perda ${F.n0(P.ROB[x.r].pd)}`, 'score ' + Math.round(x.score)].filter(Boolean).join(' · ')}</div></td>${cel(x.d, x.o, ult)}</tr>`;
         if (aberto) h += `<tr class="fam-graf"><td colspan="${NC}"><div id="fr_${w}"></div></td></tr>`;
       }
     }
@@ -403,7 +404,7 @@
     host.innerHTML = h;
     host.querySelectorAll('table.fam th[data-k]').forEach(t => t.onclick = () => { const k = t.dataset.k; S.famSort = { k, d: st.k === k ? -st.d : (k === 'nome' ? 1 : -1) }; P.salvar(); R.familias(host); });
     $('faPor').onchange = e => { S.agrupar = e.target.value; P.salvar(); R.familias(host); };
-    $('faAbre').onclick = () => { S.abertos = G_.map(g => por + ':' + g.k); P.salvar(); R.familias(host); };
+    if ($('faAbre')) $('faAbre').onclick = () => { S.abertos = G_.map(g => por + ':' + g.k); P.salvar(); R.familias(host); };
     $('faFecha').onclick = () => { S.abertos = []; S.grafs = []; P.salvar(); R.familias(host); };
     host.querySelectorAll('tr.fam-g').forEach(tr => tr.onclick = e => { if (e.target.closest('.fam-gbtn')) return; const k = por + ':' + tr.dataset.g; S.abertos = S.abertos.includes(k) ? S.abertos.filter(z => z !== k) : [...S.abertos, k]; P.salvar(); R.familias(host); });
     host.querySelectorAll('.fam-gbtn').forEach(a => a.onclick = e => { e.stopPropagation(); const k = a.dataset.gg; S.grafs = S.grafs.includes(k) ? S.grafs.filter(z => z !== k) : [...S.grafs, k]; P.salvar(); R.familias(host); });
