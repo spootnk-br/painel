@@ -773,6 +773,58 @@
     const sinal = v => v == null ? '–' : (v > 0 ? '+' : '') + F.n0(v);
     const selo = v => { const c = /testar/.test(v) ? 'warn' : /aguardar/.test(v) ? 'info' : /informativo/.test(v) ? 'info' : /virou|piorou/.test(v) ? 'bad' : /melhorou|manter/.test(v) ? 'good' : 'info';
       return v ? `<span class="selo ${c}"><i>●</i> ${esc(v)}</span>` : ''; };
+    /* ---- 29/11: parecer geral por robô (motor\revisao\parecer_geral.ps1) ---- */
+    const PG = D.pg, SZ = D.saz;
+    const VERPG = { 'tirar do simulador': 'bad', reavaliar: 'bad', atencao: 'warn', redundante: 'warn', promissor: 'good', manter: 'good', observar: 'info', aguardar: 'info', 'sem dados': 'info' };
+    const ORDPG = { 'tirar do simulador': 0, reavaliar: 1, atencao: 2, redundante: 3, promissor: 4, manter: 5, observar: 6, aguardar: 7, 'sem dados': 8 };
+    const seloPG = v => `<span class="selo ${VERPG[v] || 'info'}"><i>●</i> ${esc(v)}</span>`;
+    const mudou = x => x && x.dir && !/^manter$|^nao$/.test(x.dir);
+    const alav = (x, rot) => { if (!x) return '<td class="sub">–</td>'; const m = mudou(x);
+      const txt = rot ? (m ? `${esc(x.atual)} → <b>${esc(x.sug)}</b>` : esc(x.atual)) : '';
+      return `<td class="l" title="${esc(x.det || '')}">${txt}${txt ? '<br>' : ''}<span class="${m ? 'warn-t' : 'sub'}">${esc(x.dir)}</span></td>`; };
+    const linhaPG = r => {
+      const real = r.conta === 'REAL' ? ' <span class="selo bad"><i>●</i> real</span>' : '';
+      const prev = r.previa && r.n >= 10 ? ' <span class="sub" title="menos de 20 pregões: meta/perda/horário são prévia">(prévia)</span>' : '';
+      const mes = r.mes && Math.abs(r.mes.t) >= 2 ? `<span class="${F.cls(r.mes.efeito)}">${sinal(r.mes.efeito)}/dia</span>` : '<span class="sub">neutro</span>';
+      const det = [r.verDet, ...['meta', 'perda', 'hora', 'trail'].filter(k => r[k] && r[k].det).map(k => `<b>${{ meta: 'Meta', perda: 'Perda', hora: 'Horário', trail: 'Trailing' }[k]}</b> (${esc(r[k].dir)}): ${esc(r[k].det)}`), r.mes ? `<b>Mês que vem:</b> ${esc(r.mes.txt)}` : '']
+        .filter(Boolean).map((s, i) => i === 0 ? esc(s) : s).join('<br>');
+      return `<tr class="pgL" style="cursor:pointer"><td class="l"><b>${esc(r.robo)}</b>${real}${prev}</td><td>${r.n}</td><td class="${F.cls(r.liq)}">${sinal(r.liq)}</td><td>${sinal(r.h1)} / ${sinal(r.h2)}</td><td class="${F.cls(r.u20)}">${sinal(r.u20)}</td><td class="${F.cls(r.pior)}">${r.pior == null ? '–' : F.n0(r.pior)}</td>
+        <td class="l">${seloPG(r.ver)}</td>${alav(r.meta, 1)}${alav(r.perda, 1)}${alav(r.hora, 0)}${alav(r.trail, 0)}<td>${mes}</td></tr>
+        <tr class="pgD" style="display:none"><td></td><td class="l sub" colspan="11" style="white-space:normal">${det}</td></tr>`; };
+    const corpoPG = filtro => {
+      let rs = PG.robos.filter(r => r.ver !== 'sem dados');
+      if (filtro === 'sug') rs = rs.filter(r => ['tirar do simulador', 'reavaliar', 'atencao', 'redundante', 'promissor'].includes(r.ver) || ['meta', 'perda', 'hora', 'trail'].some(k => mudou(r[k])));
+      if (filtro === 'n20') rs = rs.filter(r => r.n >= 20);
+      if (filtro === 'real') rs = rs.filter(r => r.conta === 'REAL');
+      rs.sort((a, b) => (ORDPG[a.ver] - ORDPG[b.ver]) || ((b.liq || 0) - (a.liq || 0)));
+      return rs.length ? rs.map(linhaPG).join('') : '<tr><td class="l sub" colspan="12">nenhum robô neste filtro</td></tr>'; };
+    const secPG = () => {
+      if (!PG) return `<div class="card"><div class="vazio">O parecer geral por robô ainda não rodou (roda junto com a revisão de inputs: sextas e virada do mês).</div></div>`;
+      const cnt = v => PG.robos.filter(r => r.ver === v).length, sd = PG.robos.filter(r => r.ver === 'sem dados');
+      const nMud = PG.robos.filter(r => ['meta', 'perda', 'hora', 'trail'].some(k => mudou(r[k]))).length;
+      return `<div class="card"><div class="cab"><h2>Parecer geral por robô</h2><span class="sub">${esc(PG.gerado.slice(8, 10) + '/' + PG.gerado.slice(5, 7) + ' ' + PG.gerado.slice(11))} · últimos ${PG.janela} pregões de cada robô</span></div>
+        <div class="sub" style="margin-bottom:6px">Para cada robô no Profit: <b>fica ou sai do simulador</b>, <b>meta e perda diária</b> (aumentar / diminuir / manter), <b>horário</b>, <b>trailing do dia</b> e o efeito esperado do <b>mês que vem</b>. Tudo sobre a curva intraday real dos logs, com custo de R$ 0,25 por contrato. Uma mudança só aparece se, escolhida numa metade dos dias, ganhar ≥ R$ ${PG.minGanho}/dia na outra metade, nos dois sentidos. Aumentar meta ou perda só dá para medir com uma irmã de trava mais folgada, porque depois da trava o robô parou. Abaixo de 20 pregões é prévia. "Tirar do simulador" = desligar no Profit_genial; nunca excluir pelo Profit_Euro. Clique numa linha para ver o detalhe.</div>
+        <div class="tiles">${P.tile('Promissores', cnt('promissor'), 'R$ 100/dia ou mais nas duas metades')}${P.tile('Tirar do simulador', cnt('tirar do simulador') + cnt('redundante'), 'negativos ou redundantes')}${P.tile('Com ajuste sugerido', nMud, 'meta, perda, horário ou trailing')}${P.tile('Aguardando 20 pregões', cnt('aguardar'), 'julgar depois')}${P.tile('Conta real em atenção', cnt('atencao') + cnt('reavaliar'), 'decisão sua')}</div>
+        <ul class="sub" style="margin:4px 0 8px 18px">${PG.resumo.map(s => `<li>${esc(s)}</li>`).join('')}</ul>
+        <div style="margin-bottom:6px"><label class="f">Mostrar <select id="pgFiltro"><option value="tudo">Todos com dados</option><option value="sug">Só com sugestão</option><option value="n20">Só 20+ pregões</option><option value="real">Só conta real</option></select></label></div>
+        <div class="tw" style="max-height:none"><table class="t"><thead><tr><th class="l">Robô</th><th>Pregões</th><th>R$/dia</th><th>1ª / 2ª metade</th><th>Últ. 20</th><th>Pior dia</th><th class="l">Parecer</th><th class="l">Meta</th><th class="l">Perda</th><th class="l">Horário</th><th class="l">Trailing</th><th title="efeito da amplitude prevista para o mês que vem, só quando o robô depende dela (t ≥ 2)">Mês que vem</th></tr></thead>
+        <tbody id="pgCorpo">${corpoPG('tudo')}</tbody></table></div>
+        ${sd.length ? `<div class="sub" style="margin-top:6px">Sem curva nos logs (${sd.length}): ${sd.map(r => esc(r.robo)).join(', ')}.</div>` : ''}</div>`; };
+    /* ---- 29/11: mês que vem x histórico (motor\revisao\sazonal.ps1) ---- */
+    const MESN = ['', 'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    const secSaz = () => {
+      if (!SZ) return '';
+      const z = SZ.resumo, mA = MESN[SZ.mesAlvo], mP = MESN[SZ.mesAlvo === 1 ? 12 : SZ.mesAlvo - 1], NP = { A: 'mês anterior (continuação)', B: 'mesmo mês do ano passado', C: 'média do mesmo mês nos anos anteriores', D: 'média dos 3 últimos meses', E: 'mês anterior × fator sazonal' }, NM = { amp: 'amplitude do dia', dir: 'dia direcional (|fech − abert| / amplitude)', vol: 'volatilidade (desvio do retorno diário)', up: '% de dias de alta' };
+      const lin = g => SZ.tabela.filter(t => t.grupo === g).map(t => `<tr><td class="l">${esc(NM[t.medida] || t.medida)}</td>${['A', 'B', 'C', 'D', 'E'].map(k => `<td style="${t.melhor === k ? 'font-weight:700' : ''}">${t[k] == null ? '–' : F.pct(t[k], 0)}</td>`).join('')}<td>${t.n}</td></tr>`).join('');
+      return `<div class="card"><div class="cab"><h2>Mês que vem: ${mA} parece com o quê?</h2><span class="sub">${esc(SZ.fonte)}</span></div>
+        <div class="sub" style="margin-bottom:6px">Pergunta: ${mA} repete os ${mA}s anteriores, continua ${mP}, ou outra coisa? Resposta dos dados: <b>o nível vem de ${mP}</b> (correlação ${F.n2 ? F.n2(z.corrComAnterior) : z.corrComAnterior} entre a amplitude de ${mP} e a de ${mA}, ano a ano) e <b>o formato vem da sazonalidade</b>: ${mA} costuma ser mais calmo (o ${mA} anterior não ajuda a prever: correlação ${z.corrComAnoPassado}).</div>
+        <div class="tiles">${P.tile(`${mA[0].toUpperCase() + mA.slice(1)} menor que ${mP}`, `${z.anosMenor} de ${z.anosTotal} anos`, `amplitude do dia, mediana ×${z.razaoMed} (de ×${z.razaoMin} a ×${z.razaoMax})`)}${P.tile('Amplitude prevista', '~' + F.n0(z.ampPrevPts) + ' pts', `${mP} × fator sazonal · últimos 20: ${F.n0(z.ampUlt20Pts)} pts`)}${P.tile('Última semana do ano', '×' + z.fimMes, '22–31/12 contra o resto do mês (feriados, pouco volume)')}${P.tile('Dias menos direcionais', '×' + z.dirFator, `|fech − abert| / amplitude, ${mA} ÷ ${mP}`)}</div>
+        <div class="sub" style="margin:6px 0 2px">Amplitude de ${mA} contra ${mP}, ano a ano (% de diferença; vermelho = ${mA} mais calmo). Passe o mouse para ver os valores.</div>
+        <div id="sazBar"></div>
+        <div class="sub" style="margin:8px 0 4px">Qual previsão erra menos (erro mediano, %; negrito = melhor). Todos os meses desde 2008 e só ${mA}:</div>
+        <div class="tw"><table class="t"><thead><tr><th class="l">Medida</th>${['A', 'B', 'C', 'D', 'E'].map(k => `<th title="${esc(NP[k])}">${esc(NP[k])}</th>`).join('')}<th>meses</th></tr></thead>
+        <tbody><tr><td class="l sub" colspan="7"><b>todos os meses</b></td></tr>${lin('todos')}<tr><td class="l sub" colspan="7"><b>só ${mA}</b></td></tr>${lin('m' + SZ.mesAlvo)}</tbody></table></div>
+        <ul class="sub" style="margin:8px 0 0 18px"><li>Para robôs de pontos fixos (alvo, espaço, stop em pontos): o mesmo alvo fica relativamente maior num mês mais calmo, então tende a bater menos. Os dinâmicos (Pika4_DYN) já escalam pela amplitude.</li><li>A coluna "Mês que vem" do parecer acima mostra, robô a robô, quanto ele depende da amplitude e o efeito estimado com a amplitude prevista.</li><li>Na última semana do ano o volume cai: vale olhar se compensa deixar os robôs ligados de 22 a 30/12.</li></ul></div>`; };
     let h = '';
     if (!I) h += `<div class="card"><div class="vazio">A revisão semanal de inputs ainda não rodou. Ela roda na rotina das 18:45 às sextas (ou se a última tem mais de 6 dias).</div></div>`;
     else {
@@ -781,6 +833,10 @@
         <div class="sub">Os inputs atuais ainda servem para o mercado de agora? Sugestão aqui é sempre <b>criar cópia no simulador</b> e julgar com 20 pregões; nada é mudado no Profit. Leitura técnica dos números dos robôs, não recomendação financeira.</div></div>`;
       h += `<div class="tiles">${P.tile('Amplitude do dia, últimos 20', F.n0(M.amp20) + ' pts', `mediana 09–18h · histórico ${F.n0(M.ampHist)}`)}${P.tile('Últimos 10 / 40', `${F.n0(M.amp10)} / ${F.n0(M.amp40)}`, 'pts, mediana')}
         ${P.tile('Índice devolve mais em', M.melhorD + ' pts', 'distância de médio com mais volta na janela')}${P.tile('Pika4: sugestões de cópia', `${nSug} de ${I.pika.length}`, 'passaram na validação cruzada')}${P.tile('Outros robôs que pioraram', nPi, 'últimos 20 x 20 anteriores')}</div>`;
+    }
+    h += secPG() + secSaz();
+    if (I) {
+      const M = I.mercado;
       // quanto o índice volta
       const linV = (rot, arr) => `<tr><td class="l">${rot}</td>${arr.map(v => `<td style="${v >= 49 ? 'font-weight:700' : ''}">${F.pct(v, 1)}</td>`).join('')}</tr>`;
       h += `<div class="card"><div class="cab"><h2>Quanto o índice volta depois de andar contra</h2></div>
@@ -812,5 +868,10 @@
         <ul class="sub" style="margin:8px 0 0 18px">${E.conclusoes.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`;
     }
     host.innerHTML = h;
+    const liga = () => { const tb = $('pgCorpo'); if (!tb) return; tb.querySelectorAll('tr.pgL').forEach(tr => tr.addEventListener('click', () => { const d = tr.nextElementSibling; d.style.display = d.style.display === 'none' ? '' : 'none'; })); };
+    if ($('pgFiltro')) { $('pgFiltro').addEventListener('change', e => { $('pgCorpo').innerHTML = corpoPG(e.target.value); liga(); }); liga(); }
+    if (SZ && $('sazBar')) { const A = SZ.anos, mA = MESN[SZ.mesAlvo], mP = MESN[SZ.mesAlvo === 1 ? 12 : SZ.mesAlvo - 1];
+      G.bars($('sazBar'), { labels: A.map(a => String(a.ano)), vals: A.map(a => Math.round((a.razao - 1) * 100)), h: 190, lblW: 40, refs: [{ v: Math.round((SZ.resumo.razaoMed - 1) * 100), t: 'mediana ' + Math.round((SZ.resumo.razaoMed - 1) * 100) + '%' }],
+        fmtY: v => F.n0(v) + '%', tip: i => `<b>${A[i].ano}</b><br>${mA}: ${F.pct(A[i].amp, 2)} por dia · ${mP}: ${F.pct(A[i].ampAnt, 2)}<br>diferença ${(A[i].razao - 1 >= 0 ? '+' : '') + Math.round((A[i].razao - 1) * 100)}%${A[i].fim != null ? `<br>última semana: ${F.pct(A[i].fim, 2)}` : ''}` }); }
   };
 })();

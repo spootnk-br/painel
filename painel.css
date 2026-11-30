@@ -200,3 +200,7 @@ ol.acoes-dia li { padding: 5px 0; border-bottom: 1px solid var(--grid); line-hei
 ol.acoes-dia li:last-child { border-bottom: 0; }
 ol.acoes-dia .selo { font-size: 11px; }
 details.card > summary { list-style: revert; }
+
+/* 29/11 parecer geral: alavanca com mudanca sugerida (texto em tinta normal, so destaque) */
+.warn-t { font-weight: 700; }
+#pgCorpo tr.pgL:hover td { background: var(--hover, rgba(127,127,127,.08)); }
