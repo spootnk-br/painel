@@ -766,6 +766,27 @@
       rows.map(x => Object.assign({}, x, { verT: VER[x.ver].t })));
   };
 
+  /* 29/11: ordenação por clique no cabeçalho nas tabelas da aba Inputs (HTML montado à mão; linhas de detalhe acompanham a linha de cima) */
+  const ORDIN = {};
+  const numCel = s => { const t = s.replace(/−/g, '-').trim(); const m = t.match(/^[+\-]?\d[\d.]*(,\d+)?/); return m ? parseFloat(m[0].replace(/\./g, '').replace(',', '.')) : null; };
+  const ordenaveis = host => host.querySelectorAll('table.t').forEach((tb, ti) => {
+    if (tb.dataset.nosort || !tb.tBodies[0]) return;
+    const id = tb.id || ('inp' + ti), ths = [...tb.querySelectorAll('thead th')];
+    const grupos = () => { const g = []; [...tb.tBodies[0].rows].forEach(r => { const det = r.classList.contains('pgD') || (g.length && r.cells.length < ths.length && r.cells[0] && r.cells[0].textContent.trim() === ''); if (det) g[g.length - 1].push(r); else g.push([r]); }); return g; };
+    const aplica = () => {
+      ths.forEach(th => { const s = th.querySelector('.seta'); if (s) s.remove(); });
+      const st = ORDIN[id]; if (!st || !ths[st.i]) return;
+      const gs = grupos(); if (gs.length < 2 || gs.some(g => g[0].cells.length < ths.length)) return;
+      const txt = g => (g[0].cells[st.i] ? g[0].cells[st.i].textContent : '').trim();
+      gs.sort((a, b) => { if (st.num) { const x = numCel(txt(a)), y = numCel(txt(b)); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x - y) * st.d; } return txt(a).localeCompare(txt(b), 'pt-BR') * st.d; });
+      const body = tb.tBodies[0]; gs.forEach(g => g.forEach(r => body.appendChild(r)));
+      ths[st.i].insertAdjacentHTML('beforeend', ` <span class="seta">${st.d > 0 ? '▲' : '▼'}</span>`); };
+    ths.forEach((th, i) => th.onclick = () => {
+      const vals = grupos().map(g => (g[0].cells[i] ? g[0].cells[i].textContent : '').trim()).filter(v => v && v !== '–' && v !== '-');
+      const num = vals.length > 0 && vals.filter(v => numCel(v) != null).length >= vals.length / 2;
+      const cur = ORDIN[id]; ORDIN[id] = { i, num, d: cur && cur.i === i ? -cur.d : (num ? -1 : 1) }; aplica(); });
+    aplica(); });
+
   /* ================= INPUTS x MERCADO (29/11: revisão semanal de inputs + referência do estudo de preço médio) ================= */
   R.inputs = host => {
     const D = P.D, I = D.inp, E = D.estudo, esc = F.esc;
@@ -807,7 +828,7 @@
         <div class="tiles">${P.tile('Promissores', cnt('promissor'), 'R$ 100/dia ou mais nas duas metades')}${P.tile('Tirar do simulador', cnt('tirar do simulador') + cnt('redundante'), 'negativos ou redundantes')}${P.tile('Com ajuste sugerido', nMud, 'meta, perda, horário ou trailing')}${P.tile('Aguardando 20 pregões', cnt('aguardar'), 'julgar depois')}${P.tile('Conta real em atenção', cnt('atencao') + cnt('reavaliar'), 'decisão sua')}</div>
         <ul class="sub" style="margin:4px 0 8px 18px">${PG.resumo.map(s => `<li>${esc(s)}</li>`).join('')}</ul>
         <div style="margin-bottom:6px"><label class="f">Mostrar <select id="pgFiltro"><option value="tudo">Todos com dados</option><option value="sug">Só com sugestão</option><option value="n20">Só 20+ pregões</option><option value="real">Só conta real</option></select></label></div>
-        <div class="tw" style="max-height:none"><table class="t"><thead><tr><th class="l">Robô</th><th>Pregões</th><th>R$/dia</th><th>1ª / 2ª metade</th><th>Últ. 20</th><th>Pior dia</th><th class="l">Parecer</th><th class="l">Meta</th><th class="l">Perda</th><th class="l">Horário</th><th class="l">Trailing</th><th title="efeito da amplitude prevista para o mês que vem, só quando o robô depende dela (t ≥ 2)">Mês que vem</th></tr></thead>
+        <div class="tw" style="max-height:none"><table class="t" id="pgTab"><thead><tr><th class="l">Robô</th><th>Pregões</th><th>R$/dia</th><th>1ª / 2ª metade</th><th>Últ. 20</th><th>Pior dia</th><th class="l">Parecer</th><th class="l">Meta</th><th class="l">Perda</th><th class="l">Horário</th><th class="l">Trailing</th><th title="efeito da amplitude prevista para o mês que vem, só quando o robô depende dela (t ≥ 2)">Mês que vem</th></tr></thead>
         <tbody id="pgCorpo">${corpoPG('tudo')}</tbody></table></div>
         ${sd.length ? `<div class="sub" style="margin-top:6px">Sem curva nos logs (${sd.length}): ${sd.map(r => esc(r.robo)).join(', ')}.</div>` : ''}</div>`; };
     /* ---- 29/11: mês que vem x histórico (motor\revisao\sazonal.ps1) ---- */
@@ -822,7 +843,7 @@
         <div class="sub" style="margin:6px 0 2px">Amplitude de ${mA} contra ${mP}, ano a ano (% de diferença; vermelho = ${mA} mais calmo). Passe o mouse para ver os valores.</div>
         <div id="sazBar"></div>
         <div class="sub" style="margin:8px 0 4px">Qual previsão erra menos (erro mediano, %; negrito = melhor). Todos os meses desde 2008 e só ${mA}:</div>
-        <div class="tw"><table class="t"><thead><tr><th class="l">Medida</th>${['A', 'B', 'C', 'D', 'E'].map(k => `<th title="${esc(NP[k])}">${esc(NP[k])}</th>`).join('')}<th>meses</th></tr></thead>
+        <div class="tw"><table class="t" data-nosort="1"><thead><tr><th class="l">Medida</th>${['A', 'B', 'C', 'D', 'E'].map(k => `<th title="${esc(NP[k])}">${esc(NP[k])}</th>`).join('')}<th>meses</th></tr></thead>
         <tbody><tr><td class="l sub" colspan="7"><b>todos os meses</b></td></tr>${lin('todos')}<tr><td class="l sub" colspan="7"><b>só ${mA}</b></td></tr>${lin('m' + SZ.mesAlvo)}</tbody></table></div>
         <ul class="sub" style="margin:8px 0 0 18px"><li>Para robôs de pontos fixos (alvo, espaço, stop em pontos): o mesmo alvo fica relativamente maior num mês mais calmo, então tende a bater menos. Os dinâmicos (Pika4_DYN) já escalam pela amplitude.</li><li>A coluna "Mês que vem" do parecer acima mostra, robô a robô, quanto ele depende da amplitude e o efeito estimado com a amplitude prevista.</li><li>Na última semana do ano o volume cai: vale olhar se compensa deixar os robôs ligados de 22 a 30/12.</li></ul></div>`; };
     let h = '';
@@ -869,7 +890,8 @@
     }
     host.innerHTML = h;
     const liga = () => { const tb = $('pgCorpo'); if (!tb) return; tb.querySelectorAll('tr.pgL').forEach(tr => tr.addEventListener('click', () => { const d = tr.nextElementSibling; d.style.display = d.style.display === 'none' ? '' : 'none'; })); };
-    if ($('pgFiltro')) { $('pgFiltro').addEventListener('change', e => { $('pgCorpo').innerHTML = corpoPG(e.target.value); liga(); }); liga(); }
+    if ($('pgFiltro')) { $('pgFiltro').addEventListener('change', e => { $('pgCorpo').innerHTML = corpoPG(e.target.value); liga(); ordenaveis(host); }); liga(); }
+    ordenaveis(host);
     if (SZ && $('sazBar')) { const A = SZ.anos, mA = MESN[SZ.mesAlvo], mP = MESN[SZ.mesAlvo === 1 ? 12 : SZ.mesAlvo - 1];
       G.bars($('sazBar'), { labels: A.map(a => String(a.ano)), vals: A.map(a => Math.round((a.razao - 1) * 100)), h: 190, lblW: 40, refs: [{ v: Math.round((SZ.resumo.razaoMed - 1) * 100), t: 'mediana ' + Math.round((SZ.resumo.razaoMed - 1) * 100) + '%' }],
         fmtY: v => F.n0(v) + '%', tip: i => `<b>${A[i].ano}</b><br>${mA}: ${F.pct(A[i].amp, 2)} por dia · ${mP}: ${F.pct(A[i].ampAnt, 2)}<br>diferença ${(A[i].razao - 1 >= 0 ? '+' : '') + Math.round((A[i].razao - 1) * 100)}%${A[i].fim != null ? `<br>última semana: ${F.pct(A[i].fim, 2)}` : ''}` }); }
