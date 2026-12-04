@@ -372,21 +372,24 @@
       return { k, xs, d, o, ult, nAt: xs.filter(x => P.ROB[x.r].at).length };
     });
     const ultR = x => isNaN(P.RES[x.r].f[ultimo]) ? null : P.RES[x.r].f[ultimo];
-    const VAL = { nome: (z, g) => g ? z.k : z.nome, n: z => z.d.n, ops: z => z.o.n, assert: z => z.o.n ? z.o.gAcerto : null, pontos: z => z.o.n ? z.o.pontos : null, liq: z => z.o.liq,
+    const VAL = { nome: (z, g) => g ? z.k : z.nome, n: z => z.d.n, ops: z => z.o.n, assert: z => z.o.n ? z.o.gAcerto : null, pontos: z => z.o.n ? z.o.pontos : null, liq: z => z.o.liq, fl: z => z.o.n && !isNaN(z.o.gPF) ? Math.min(z.o.gPF, 1e9) : null,
       porDia: z => z.d.porDia, ult: (z, g) => g ? z.ult : ultR(z), dd: z => -z.d.dd };
     const st = S.famSort && VAL[S.famSort.k] ? S.famSort : { k: 'liq', d: -1 };
     const cmp = g => (a, b) => { const x = VAL[st.k](a, g), y = VAL[st.k](b, g); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * st.d; };
     G_.sort(cmp(true));
     const th = (k, t, l) => `<th class="${l ? 'l' : ''}" data-k="${k}" style="cursor:pointer">${t}${st.k === k ? ` <span class="seta">${st.d > 0 ? '▲' : '▼'}</span>` : ''}</th>`;
+    // fator de lucro como na tela do Profit (bruto, antes do custo); o líquido (após custo) vai no tooltip
+    const celFL = o => { if (!o.n || isNaN(o.gPF)) return '<td class="mut">–</td>'; const v = o.gPF, c = v < 1 ? 'neg' : v >= 1.3 ? 'pos' : '';
+      return `<td class="${c}" title="Fator de lucro do Profit (antes do custo): ${inf(v) || F.n2(v)} · líquido, após custo: ${inf(o.pf) || (isNaN(o.pf) ? '–' : F.n2(o.pf))}. Abaixo de 1 perde; 1,0–1,3 marginal; acima de 1,3 bom; acima de 2,5 com menos de 30 ops é suspeito">${inf(v) || F.n2(v)}</td>`; };
     const cel = (d, o, ult) => `<td>${F.n0(d.n)}</td><td>${F.n0(o.n)}</td><td>${o.n ? F.pct(o.gAcerto, 1) : '–'}</td><td class="${F.cls(o.pontos)}">${o.n ? F.n0(o.pontos) + ' pts' : '–'}</td>
-      <td class="${F.cls(o.liq)}">${F.brl(o.liq)}</td><td class="${F.cls(d.porDia)}">${F.brl(d.porDia)}</td><td class="${ult == null ? 'mut' : F.cls(ult)}">${ult == null ? '–' : F.sbrl(ult)}</td>
+      <td class="${F.cls(o.liq)}">${F.brl(o.liq)}</td>${celFL(o)}<td class="${F.cls(d.porDia)}">${F.brl(d.porDia)}</td><td class="${ult == null ? 'mut' : F.cls(ult)}">${ult == null ? '–' : F.sbrl(ult)}</td>
       <td class="${d.dd > 0 ? 'neg' : ''}">${F.brl(-d.dd)}</td><td>${G.spark(d.v, 100, 22)}</td>`;
-    const NC = 11;
+    const NC = 12;
     let h = `<div class="card"><div class="cab"><h2>${sem ? `Todos os robôs (${rows.length}), sem agrupamento` : `Robôs por ${por === 'ampla' ? 'grupo amplo' : 'família (estratégia do Profit)'}`}</h2>
       <div class="ctrl">Agrupar por <select id="faPor"><option value="familia" ${por === 'familia' ? 'selected' : ''}>Família do Profit (estratégia)</option><option value="ampla" ${por === 'ampla' ? 'selected' : ''}>Grupo amplo (Diver, Pika4, Urano…)</option><option value="nenhum" ${sem ? 'selected' : ''}>Sem agrupamento (robô a robô)</option></select>
       ${sem ? '' : '<button class="btn" id="faAbre">Abrir todas</button>'}<button class="btn" id="faFecha">${sem ? 'Fechar gráficos' : 'Fechar todas'}</button></div></div>
       <div class="sub" style="margin-bottom:6px">${sem ? 'Cada linha é um robô; clique no nome da coluna para ordenar e no robô para abrir o gráfico aqui mesmo.' : 'Clique na família para ver os robôs; clique no robô (ou em 📈 da família) para abrir o gráfico aqui mesmo.'} Período e filtros vêm da faixa do topo. "Últ. pregão" = ${F.dataBrA(P.D.dias[ultimo])}.</div>
-      <div class="tw" style="max-height:none"><table class="t fam"><thead><tr><th class="l" style="width:26px"></th>${th('nome', 'Nome', 1)}${th('n', 'Pregões')}${th('ops', 'Ops')}${th('assert', 'Assertividade')}${th('pontos', 'Pontos')}${th('liq', 'Saldo líquido')}${th('porDia', 'R$/dia')}${th('ult', 'Últ. pregão')}${th('dd', 'Queda máx')}<th>Curva</th></tr></thead><tbody>`;
+      <div class="tw" style="max-height:none"><table class="t fam"><thead><tr><th class="l" style="width:26px"></th>${th('nome', 'Nome', 1)}${th('n', 'Pregões')}${th('ops', 'Ops')}${th('assert', 'Assertividade')}${th('pontos', 'Pontos')}${th('liq', 'Saldo líquido')}${th('fl', 'Fator de lucro')}${th('porDia', 'R$/dia')}${th('ult', 'Últ. pregão')}${th('dd', 'Queda máx')}<th>Curva</th></tr></thead><tbody>`;
     for (const g of G_) {
       const ab = sem || S.abertos.includes(por + ':' + g.k), gk = 'g:' + por + ':' + g.k;
       if (!sem) h += `<tr class="fam-g" data-g="${F.esc(g.k)}"><td class="l">${ab ? '▾' : '▸'}</td><td class="l"><b>${F.esc(g.k)}</b> <span class="selo">${g.xs.length} robô${g.xs.length > 1 ? 's' : ''}${g.nAt < g.xs.length ? ` · ${g.xs.length - g.nAt} removido(s)` : ''}</span>
