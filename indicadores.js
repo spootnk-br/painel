@@ -25,6 +25,7 @@
     tot: { t: 'Total (dias)', title: 'soma dos resultados diários', v: x => x.tot, f: v => F.brl(v), cor: 1 },
     liq: { t: 'Saldo líquido', title: 'Σ líquido das operações (resultado − custo), como no relatório do Profit', v: x => x.o.liq, f: v => F.brl(v), cor: 1 },
     pctPos: { t: '% dias +', title: 'pregões positivos / pregões. > 55% bom (grade passa de 70%: ver o pior dia junto)', v: x => x.d.pctPos, f: v => F.pct(v) },
+    aprov: { t: 'Aproveit.', title: 'Aproveitamento: % dos dias OPERADOS (resultado ≠ 0) que fecharam no gain. Dias sem operação não contam. Acima de 60% bom; grade e alvo curto passam de 75% (ver o pior dia junto)', v: x => x.d.aprov, f: v => F.pct(v) },
     gPF: { t: 'F. lucro Profit', title: 'lucro bruto / |prejuízo bruto| antes do custo (o número da tela do Profit)', v: x => x.o.gPF, f: fx(F.n2) },
     pf: { t: 'F. lucro', title: 'líquido: Σ ops vencedoras / |Σ perdedoras| após custo. < 1,1 ruim; 1,1–1,3 marginal; > 1,3 bom; > 2,5 com < 30 ops = suspeito', v: x => x.o.pf, f: fx(F.n2) },
     tdia: { t: 't-dia', title: 'Sharpe diário × √n. < 1 ruído; 1–2 promissor; ≥ 2 estatisticamente positivo', v: x => x.d.tdia, f: F.n2 },
@@ -107,12 +108,12 @@
   };
   const CONJ = {
     resumo: { t: 'Resumo (financeiro e operações)', c: ['fam', 'n', 'nops', 'assert', 'pontos', 'liq', 'sbruto', 'custo', 'gPF', 'payoff', 'exp', 'porDia', 'best', 'worst', 'dd', 'u10', 'spark'] },
-    essencial: { t: 'Essencial (ranking)', c: ['n', 'porDia', 'liq', 'pctPos', 'pf', 'tdia', 'dd', 'recup', 'h1', 'h2', 'u10', 'semMelhor', 'devPct', 'saldoTick', 'spark'] },
+    essencial: { t: 'Essencial (ranking)', c: ['n', 'porDia', 'liq', 'pctPos', 'aprov', 'pf', 'tdia', 'dd', 'recup', 'h1', 'h2', 'u10', 'semMelhor', 'devPct', 'saldoTick', 'spark'] },
     profit: { t: 'Relatório do Profit', c: ['nops', 'liq', 'bruto', 'prej', 'gPF', 'custo', 'acerto', 'exp', 'mG', 'mL', 'payoff', 'maxG', 'maxL', 'seqG', 'seqL', 'durG', 'durL', 'maxCt', 'patrimNec', 'patrimMax', 'ddTrade'] },
     risco: { t: 'Risco e quedas', c: ['n', 'porDia', 'dd', 'ddDias', 'recup', 'ulcer', 'submersoMax', 'submersoAtual', 'worst', 'piorIntra', 'seqNeg', 'sharpe', 'sortino', 'ruina', 'perda20'] },
     ops: { t: 'Qualidade das operações', c: ['nops', 'opsDia', 'exp', 'acerto', 'acertoMin', 'margem', 'payoff', 'sqn', 'rsCtt', 'custoPct', 'saldoTick', 'pctGrade', 'm1', 'mN'] },
     saida: { t: 'Saída (MAE/MFE)', c: ['nops', 'cobMae', 'maeG', 'maeG90', 'maeL', 'mfeL', 'pctPerdLucro', 'captura', 'edge', 'durG', 'durL'] },
-    travas: { t: 'Dia, travas e regime', c: ['n', 'porDia', 'pctPos', 'mPos', 'mNeg', 'payoffD', 'best', 'worst', 'devMed', 'devPct', 'virou', 'pctMeta', 'tocouMeta', 'pctPerda', 'usoPerda', 'amplo', 'estreito', 'deltaReg'] },
+    travas: { t: 'Dia, travas e regime', c: ['n', 'porDia', 'pctPos', 'aprov', 'mPos', 'mNeg', 'payoffD', 'best', 'worst', 'devMed', 'devPct', 'virou', 'pctMeta', 'tocouMeta', 'pctPerda', 'usoPerda', 'amplo', 'estreito', 'deltaReg'] },
     estab: { t: 'Robustez no tempo', c: ['n', 'porDia', 'h1', 'h2', 'u10', 'razaoRec', 'sdMeses', 'semMelhor', 'tdia', 'mp'] }
   };
 
@@ -373,7 +374,11 @@
     });
     const ultR = x => isNaN(P.RES[x.r].f[ultimo]) ? null : P.RES[x.r].f[ultimo];
     const VAL = { nome: (z, g) => g ? z.k : z.nome, n: z => z.d.n, ops: z => z.o.n, assert: z => z.o.n ? z.o.gAcerto : null, pontos: z => z.o.n ? z.o.pontos : null, liq: z => z.o.liq, fl: z => z.o.n && !isNaN(z.o.gPF) ? Math.min(z.o.gPF, 1e9) : null,
-      porDia: z => z.d.porDia, ult: (z, g) => g ? z.ult : ultR(z), dd: z => -z.d.dd };
+      porDia: z => z.d.porDia, ult: (z, g) => g ? z.ult : ultR(z), dd: z => -z.d.dd, aprov: z => isNaN(z.d.aprov) ? null : z.d.aprov };
+    // aproveitamento: % dos dias operados que fecharam no gain
+    const celAp = d => { if (!d.n || isNaN(d.aprov)) return '<td class="mut">–</td>'; const c = d.aprov < 50 ? 'neg' : d.aprov >= 60 ? 'pos' : '';
+      const emp = d.mPos > 0 && d.mNeg < 0 ? 100 * Math.abs(d.mNeg) / (d.mPos + Math.abs(d.mNeg)) : NaN;   // aproveitamento que empata, dado o dia médio de gain e de loss
+      return `<td class="${c}" title="Aproveitamento: ${F.n0(Math.round(d.aprov * d.nOp / 100))} dias no gain de ${F.n0(d.nOp)} dias operados (${F.n0(d.n - d.nOp)} pregões sem operação não contam). Dia médio de gain ${F.brl(d.mPos)} · de loss ${F.brl(d.mNeg)} → empata com ${isNaN(emp) ? '–' : F.pct(emp)}${isNaN(emp) ? '' : `; margem ${F.n0(d.aprov - emp)} pontos`}. Ver o pior dia junto: grade passa de 75% e ainda assim pode quebrar">${F.pct(d.aprov)}${isNaN(emp) ? '' : `<div class="sub">empata ${F.pct(emp)}</div>`}</td>`; };
     const st = S.famSort && VAL[S.famSort.k] ? S.famSort : { k: 'liq', d: -1 };
     const cmp = g => (a, b) => { const x = VAL[st.k](a, g), y = VAL[st.k](b, g); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * st.d; };
     G_.sort(cmp(true));
@@ -382,14 +387,14 @@
     const celFL = o => { if (!o.n || isNaN(o.gPF)) return '<td class="mut">–</td>'; const v = o.gPF, c = v < 1 ? 'neg' : v >= 1.3 ? 'pos' : '';
       return `<td class="${c}" title="Fator de lucro do Profit (antes do custo): ${inf(v) || F.n2(v)} · líquido, após custo: ${inf(o.pf) || (isNaN(o.pf) ? '–' : F.n2(o.pf))}. Abaixo de 1 perde; 1,0–1,3 marginal; acima de 1,3 bom; acima de 2,5 com menos de 30 ops é suspeito">${inf(v) || F.n2(v)}</td>`; };
     const cel = (d, o, ult) => `<td>${F.n0(d.n)}</td><td>${F.n0(o.n)}</td><td>${o.n ? F.pct(o.gAcerto, 1) : '–'}</td><td class="${F.cls(o.pontos)}">${o.n ? F.n0(o.pontos) + ' pts' : '–'}</td>
-      <td class="${F.cls(o.liq)}">${F.brl(o.liq)}</td>${celFL(o)}<td class="${F.cls(d.porDia)}">${F.brl(d.porDia)}</td><td class="${ult == null ? 'mut' : F.cls(ult)}">${ult == null ? '–' : F.sbrl(ult)}</td>
+      <td class="${F.cls(o.liq)}">${F.brl(o.liq)}</td>${celFL(o)}${celAp(d)}<td class="${F.cls(d.porDia)}">${F.brl(d.porDia)}</td><td class="${ult == null ? 'mut' : F.cls(ult)}">${ult == null ? '–' : F.sbrl(ult)}</td>
       <td class="${d.dd > 0 ? 'neg' : ''}">${F.brl(-d.dd)}</td><td>${G.spark(d.v, 100, 22)}</td>`;
-    const NC = 12;
+    const NC = 13;
     let h = `<div class="card"><div class="cab"><h2>${sem ? `Todos os robôs (${rows.length}), sem agrupamento` : `Robôs por ${por === 'ampla' ? 'grupo amplo' : 'família (estratégia do Profit)'}`}</h2>
       <div class="ctrl">Agrupar por <select id="faPor"><option value="familia" ${por === 'familia' ? 'selected' : ''}>Família do Profit (estratégia)</option><option value="ampla" ${por === 'ampla' ? 'selected' : ''}>Grupo amplo (Diver, Pika4, Urano…)</option><option value="nenhum" ${sem ? 'selected' : ''}>Sem agrupamento (robô a robô)</option></select>
       ${sem ? '' : '<button class="btn" id="faAbre">Abrir todas</button>'}<button class="btn" id="faFecha">${sem ? 'Fechar gráficos' : 'Fechar todas'}</button></div></div>
       <div class="sub" style="margin-bottom:6px">${sem ? 'Cada linha é um robô; clique no nome da coluna para ordenar e no robô para abrir o gráfico aqui mesmo.' : 'Clique na família para ver os robôs; clique no robô (ou em 📈 da família) para abrir o gráfico aqui mesmo.'} Período e filtros vêm da faixa do topo. "Últ. pregão" = ${F.dataBrA(P.D.dias[ultimo])}.</div>
-      <div class="tw" style="max-height:none"><table class="t fam"><thead><tr><th class="l" style="width:26px"></th>${th('nome', 'Nome', 1)}${th('n', 'Pregões')}${th('ops', 'Ops')}${th('assert', 'Assertividade')}${th('pontos', 'Pontos')}${th('liq', 'Saldo líquido')}${th('fl', 'Fator de lucro')}${th('porDia', 'R$/dia')}${th('ult', 'Últ. pregão')}${th('dd', 'Queda máx')}<th>Curva</th></tr></thead><tbody>`;
+      <div class="tw" style="max-height:none"><table class="t fam"><thead><tr><th class="l" style="width:26px"></th>${th('nome', 'Nome', 1)}${th('n', 'Pregões')}${th('ops', 'Ops')}${th('assert', 'Assertividade')}${th('pontos', 'Pontos')}${th('liq', 'Saldo líquido')}${th('fl', 'Fator de lucro')}${th('aprov', 'Aproveit.')}${th('porDia', 'R$/dia')}${th('ult', 'Últ. pregão')}${th('dd', 'Queda máx')}<th>Curva</th></tr></thead><tbody>`;
     for (const g of G_) {
       const ab = sem || S.abertos.includes(por + ':' + g.k), gk = 'g:' + por + ':' + g.k;
       if (!sem) h += `<tr class="fam-g" data-g="${F.esc(g.k)}"><td class="l">${ab ? '▾' : '▸'}</td><td class="l"><b>${F.esc(g.k)}</b> <span class="selo">${g.xs.length} robô${g.xs.length > 1 ? 's' : ''}${g.nAt < g.xs.length ? ` · ${g.xs.length - g.nAt} removido(s)` : ''}</span>

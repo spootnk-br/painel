@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel dos robôs · Profit</title>
-<link rel="stylesheet" href="painel.css?v=202612042340">
+<link rel="stylesheet" href="painel.css?v=202612050814">
 </head>
 <body>
 <div class="viz-root">
@@ -65,6 +65,20 @@
         <option value="">Todos</option>
         <option value="amplo">Amplo (A10 ≥ 3000)</option>
         <option value="estreito">Estreito (A10 &lt; 3000)</option>
+      </select>
+    </label>
+    <label class="f" title="Classificação do dia pelo fechamento (motor\tipo_dia.ps1): direção = |fechamento − abertura| / amplitude; tamanho = amplitude / média de 20 pregões">Tipo do dia
+      <select id="fTipoDia">
+        <option value="">Todos</option>
+        <option value="TEND">Tendência (alta ou baixa)</option>
+        <option value="TA">· Tendência de alta</option>
+        <option value="TB">· Tendência de baixa</option>
+        <option value="LAT">Lateral (estreito ou normal)</option>
+        <option value="LE">· Lateral estreito</option>
+        <option value="LN">· Lateral normal</option>
+        <option value="VOL">Volátil (serrote ou reversão)</option>
+        <option value="LA">· Lateral amplo (serrote)</option>
+        <option value="RV">· Reversão</option>
       </select>
     </label>
     <label class="f">Amplitude do dia
@@ -127,10 +141,10 @@
 <footer class="rodape">26/10 sempre fora (bug do Profit). Resultado do dia = o que o Profit registrou para a carteira; operação = líquido (resultado − custo de R$0,25 por contrato executado). Azul = ganho, vermelho = perda.</footer>
 </div>
 <div id="tip" class="tip" role="status"></div>
-<script src="dados.js?v=202612042340"></script>
-<script src="graficos.js?v=202612042340"></script>
-<script src="metricas.js?v=202612042340"></script>
-<script src="painel.js?v=202612042340"></script>
-<script src="indicadores.js?v=202612042340"></script>
+<script src="dados.js?v=202612050814"></script>
+<script src="graficos.js?v=202612050814"></script>
+<script src="metricas.js?v=202612050814"></script>
+<script src="painel.js?v=202612050814"></script>
+<script src="indicadores.js?v=202612050814"></script>
 </body>
 </html>

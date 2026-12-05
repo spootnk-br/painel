@@ -5,7 +5,11 @@
   if (!D) { document.querySelector('main').innerHTML = '<div class="vazio">dados.js não encontrado. Rode motor\\painel_dados.ps1.</div>'; return; }
   const ND = D.dias.length, NR = D.robos.length;
   const SEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-  const DIA = D.dias.map((iso, i) => ({ iso, i, dow: new Date(iso + 'T12:00:00').getDay(), amp: D.amp[i], a10: D.a10[i], mes: iso.slice(0, 7) }));
+  // 05/12: tipo do dia (motor\tipo_dia.ps1): TA/TB tendência, RV reversão, LE/LN/LA lateral estreito/normal/amplo
+  const TIPO_NOME = { TA: 'Tendência de alta', TB: 'Tendência de baixa', RV: 'Reversão', LE: 'Lateral estreito', LN: 'Lateral normal', LA: 'Lateral amplo (serrote)' };
+  const TIPO_GRP = { TA: 'TEND', TB: 'TEND', LE: 'LAT', LN: 'LAT', LA: 'VOL', RV: 'VOL' };
+  const DIA = D.dias.map((iso, i) => ({ iso, i, dow: new Date(iso + 'T12:00:00').getDay(), amp: D.amp[i], a10: D.a10[i], mes: iso.slice(0, 7),
+    tipo: D.tipo ? D.tipo[i] : null, er: D.tER ? D.tER[i] : null, rr: D.tRr ? D.tRr[i] : null }));
   const ROB = D.robos.map((r, i) => Object.assign({ i }, r));
   const RES = ROB.map(() => ({ f: new Float64Array(ND).fill(NaN), mn: new Float64Array(ND).fill(NaN), mx: new Float64Array(ND).fill(NaN), mp: new Float64Array(ND).fill(NaN) }));
   for (const [r, d, f, mn, mx, mp] of D.res) { const o = RES[r]; o.f[d] = f; o.mn[d] = mn; o.mx[d] = mx; o.mp[d] = mp; }
@@ -14,7 +18,7 @@
   const SLOTS = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
 
   /* ---------------- estado / filtros ---------------- */
-  const PADRAO = { preset: 'tudo', de: D.dias[0], ate: D.dias[ND - 1], semana: [1, 2, 3, 4, 5], regime: '', ampMin: '', ampMax: '', status: 'ativo', tipo: 'Simulada', conta: null, familia: null, robos: null, estrategia: null, grafico: null,
+  const PADRAO = { preset: 'tudo', de: D.dias[0], ate: D.dias[ND - 1], semana: [1, 2, 3, 4, 5], regime: '', tipoDia: '', ampMin: '', ampMax: '', status: 'ativo', tipo: 'Simulada', conta: null, familia: null, robos: null, estrategia: null, grafico: null,
     busca: '', minDias: '', minDia: '', lado: '', horaDe: '', horaAte: '', durMin: '', durMax: '', resOp: '', antes: '', aba: 'decisao', robo: null, comp: [], dia: null, sort: {}, calorClamp: 500, grupo: 'familia', maisF: false, maisA: false };
   let S; try { S = Object.assign({}, PADRAO, JSON.parse(localStorage.getItem('painelRobos.v1') || '{}')); } catch (e) { S = Object.assign({}, PADRAO); }
   if (!S.v2) { S.v2 = 1; S.aba = 'decisao'; }   // 24/11: painel enxuto abre na aba Decisão
@@ -40,6 +44,7 @@
     const ampMin = num(S.ampMin), ampMax = num(S.ampMax);
     const dias = DIA.filter(d => d.iso >= S.de && d.iso <= S.ate && S.semana.includes(d.dow)
       && (!S.regime || (d.a10 != null && (S.regime === 'amplo' ? d.a10 >= 3000 : d.a10 < 3000)))
+      && (!S.tipoDia || (d.tipo != null && (d.tipo === S.tipoDia || TIPO_GRP[d.tipo] === S.tipoDia)))
       && (ampMin == null || (d.amp != null && d.amp >= ampMin)) && (ampMax == null || (d.amp != null && d.amp <= ampMax))).map(d => d.i);
     const busca = S.busca.trim().toLowerCase().split(/[,;]+/).map(s => s.trim()).filter(Boolean);
     // robô escolhido na lista entra sempre (mesmo removido ou de outra família); senão valem os outros filtros
@@ -102,7 +107,7 @@
     const liga = (id, chave, ev, fn) => $(id).addEventListener(ev || 'change', () => { S[chave] = $(id).value; if (fn) fn(); mudou(); });
     liga('fPreset', 'preset', 'change', () => { if (S.preset !== 'custom') aplicarPreset(); syncCampos(); });
     liga('fDe', 'de', 'change', () => { S.preset = 'custom'; syncCampos(); }); liga('fAte', 'ate', 'change', () => { S.preset = 'custom'; syncCampos(); });
-    liga('fRegime', 'regime'); liga('fAmpMin', 'ampMin'); liga('fAmpMax', 'ampMax'); liga('fStatus', 'status'); liga('fTipo', 'tipo'); liga('fBusca', 'busca', 'input');
+    liga('fRegime', 'regime'); liga('fTipoDia', 'tipoDia'); liga('fAmpMin', 'ampMin'); liga('fAmpMax', 'ampMax'); liga('fStatus', 'status'); liga('fTipo', 'tipo'); liga('fBusca', 'busca', 'input');
     liga('fMinDias', 'minDias'); liga('fMinDia', 'minDia'); liga('fLado', 'lado'); liga('fHoraDe', 'horaDe'); liga('fHoraAte', 'horaAte');
     liga('fDurMin', 'durMin'); liga('fDurMax', 'durMax'); liga('fResOp', 'resOp'); liga('fAntes', 'antes');
     $('btnLimpar').onclick = () => { const keep = { aba: S.aba, robo: S.robo, comp: S.comp, sort: S.sort, calorClamp: S.calorClamp, grupo: S.grupo, maisF: S.maisF, maisA: S.maisA, dec: S.dec, v2: S.v2, conjunto: S.conjunto }; S = Object.assign({}, PADRAO, keep); aplicarPreset(); syncCampos(); mudou(); };
@@ -116,7 +121,7 @@
   }
   function syncCampos() {
     const set = (id, v) => { $(id).value = v == null ? '' : v; };
-    set('fPreset', S.preset); set('fDe', S.de); set('fAte', S.ate); set('fRegime', S.regime); set('fAmpMin', S.ampMin); set('fAmpMax', S.ampMax); set('fStatus', S.status); set('fTipo', S.tipo);
+    set('fPreset', S.preset); set('fDe', S.de); set('fAte', S.ate); set('fRegime', S.regime); set('fTipoDia', S.tipoDia); set('fAmpMin', S.ampMin); set('fAmpMax', S.ampMax); set('fStatus', S.status); set('fTipo', S.tipo);
     set('fBusca', S.busca); set('fMinDias', S.minDias); set('fMinDia', S.minDia); set('fLado', S.lado); set('fHoraDe', S.horaDe); set('fHoraAte', S.horaAte);
     set('fDurMin', S.durMin); set('fDurMax', S.durMax); set('fResOp', S.resOp); set('fAntes', S.antes);
     $('fSemana').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', S.semana.includes(+c.dataset.d)));
@@ -125,7 +130,7 @@
   }
   // filtros avançados e abas extras escondidos por padrão; o botão conta quantos filtros avançados estão ligados
   function syncMais() {
-    const nAv = [S.semana.length < 5, S.regime, S.ampMin !== '', S.ampMax !== '', S.conta, S.estrategia, S.grafico, S.minDias !== '', S.minDia !== '', S.lado, S.horaDe, S.horaAte, S.durMin !== '', S.durMax !== '', S.resOp, S.antes].filter(Boolean).length;
+    const nAv = [S.semana.length < 5, S.regime, S.tipoDia, S.ampMin !== '', S.ampMax !== '', S.conta, S.estrategia, S.grafico, S.minDias !== '', S.minDia !== '', S.lado, S.horaDe, S.horaAte, S.durMin !== '', S.durMax !== '', S.resOp, S.antes].filter(Boolean).length;
     $('filtros').classList.toggle('ver', !!S.maisF);
     $('btnMaisF').textContent = (S.maisF ? 'Menos filtros' : 'Mais filtros') + (nAv ? ` (${nAv} ligado${nAv > 1 ? 's' : ''})` : '');
     $('btnMaisF').classList.toggle('on', nAv > 0);
@@ -200,7 +205,8 @@
     const tipDia = i => { const d = CTX.dias[i]; let mx = null, mn = null; for (const r of CTX.robos) { const x = RES[r].f[d]; if (isNaN(x)) continue; if (!mx || x > mx.v) mx = { r, v: x }; if (!mn || x < mn.v) mn = { r, v: x }; }
       return `<b>${SEM[DIA[d].dow]} ${F.dataBrA(D.dias[d])}</b><div class="linha"><span>Dia</span><span>${F.sbrl(cd[i])}</span></div><div class="linha"><span>Acumulado</span><span>${F.brl(ac[i])}</span></div>`
         + (mx ? `<div class="linha"><span>Melhor: ${F.esc(ROB[mx.r].n)}</span><span>${F.sbrl(mx.v)}</span></div><div class="linha"><span>Pior: ${F.esc(ROB[mn.r].n)}</span><span>${F.sbrl(mn.v)}</span></div>` : '')
-        + `<div class="linha"><span>Amplitude / A10</span><span>${F.n0(DIA[d].amp)} / ${F.n0(DIA[d].a10)}</span></div>`; };
+        + `<div class="linha"><span>Amplitude / A10</span><span>${F.n0(DIA[d].amp)} / ${F.n0(DIA[d].a10)}</span></div>`
+      + (DIA[d].tipo ? `<div class="linha"><span>Tipo do dia</span><span>${TIPO_NOME[DIA[d].tipo]}</span></div>` : ''); };
     const abrirDia = i => { S.dia = CTX.dias[i]; abrirAba('dia'); };
     G.line($('gAcum'), { labels: lab, series: [{ name: 'Acumulado', color: 'var(--s1)', vals: ac }, { name: 'Queda', color: 'var(--neg)', vals: sub, fill: true, w: 1 }], h: 260, fmtX: F.dataBr, tip: tipDia, onClick: abrirDia });
     G.bars($('gDia'), { labels: lab, vals: cd, h: 180, fmtX: F.dataBr, tip: tipDia, onClick: abrirDia });
@@ -250,6 +256,7 @@
       <button class="btn" id="dProx" ${pos < CTX.dias.length - 1 ? '' : 'disabled'}>próximo ›</button></div>
       <div class="tiles">${tile('Resultado do dia', F.sbrl(tot), `${rows.length} robôs operaram`, tot < 0 ? 'neg' : '')}
       ${tile('Positivos / negativos', `${rows.filter(x => x.f > 0).length} / ${rows.filter(x => x.f < 0).length}`, '')}
+      ${DIA[d].tipo ? tile('Tipo do dia', TIPO_NOME[DIA[d].tipo], `direção ${F.n2(DIA[d].er)} · tamanho ${F.n2(DIA[d].rr)}x a média de 20`) : ''}
       ${tile('Bateram meta / perda', `${rows.filter(x => x.trava === 'META').length} / ${rows.filter(x => x.trava === 'PERDA').length}`, 'final ≥ 95% da meta ou perda da Aba Risco')}
       ${tile('Amplitude do dia', F.n0(DIA[d].amp) + ' pts', `A10 na abertura: ${F.n0(DIA[d].a10)} (${DIA[d].a10 >= 3000 ? 'amplo' : 'estreito'})`)}
       ${tile('Devolução somada', F.brl(rows.reduce((a, b) => a + b.dev, 0)), 'máximo do dia − final, somado')}</div>
@@ -322,27 +329,58 @@
 
   /* ---------------- GRUPOS ---------------- */
   R.grupos = host => {
-    const OPC = { familia: 'Família', estrategia: 'Estratégia', grafico: 'Tempo gráfico', tipo: 'Tipo de conta (real/simulada)', conta: 'Conta', semana: 'Dia da semana', regime: 'Regime A10', mes: 'Mês', amp: 'Faixa de amplitude do dia', situacao: 'Situação' };
+    const OPC = { familia: 'Família', estrategia: 'Estratégia', grafico: 'Tempo gráfico', tipo: 'Tipo de conta (real/simulada)', conta: 'Conta', semana: 'Dia da semana', tipoDia: 'Tipo do dia (tendência, lateral…)', regime: 'Regime A10', mes: 'Mês', amp: 'Faixa de amplitude do dia', situacao: 'Situação' };
     const g = S.grupo in OPC ? S.grupo : 'familia';
     const chaveRobo = { familia: r => ROB[r].f, estrategia: r => ROB[r].e || '(removido)', grafico: r => ROB[r].g ? ROB[r].g.split('/')[1] + ' min' : '(removido)', tipo: r => ROB[r].tc || 'Simulada', conta: r => ROB[r].c, situacao: r => ROB[r].at ? 'No Profit hoje' : 'Removido' };
-    const chaveDia = { semana: d => DIA[d].dow + ' ' + SEM[DIA[d].dow], regime: d => DIA[d].a10 == null ? 'sem A10' : DIA[d].a10 >= 3000 ? 'Amplo (≥ 3000)' : 'Estreito (< 3000)', mes: d => D.dias[d].slice(0, 7),
+    const ORD_T = ['TA', 'TB', 'RV', 'LE', 'LN', 'LA'];
+    const chaveDia = { semana: d => DIA[d].dow + ' ' + SEM[DIA[d].dow], tipoDia: d => DIA[d].tipo ? (ORD_T.indexOf(DIA[d].tipo) + 1) + ': ' + TIPO_NOME[DIA[d].tipo] : '9: sem classificação', regime: d => DIA[d].a10 == null ? 'sem A10' : DIA[d].a10 >= 3000 ? 'Amplo (≥ 3000)' : 'Estreito (< 3000)', mes: d => D.dias[d].slice(0, 7),
       amp: d => { const a = DIA[d].amp; return a == null ? 'sem dado' : a < 2000 ? '1: < 2000' : a < 3000 ? '2: 2000–3000' : a < 4000 ? '3: 3000–4000' : '4: ≥ 4000'; } };
     const acc = {};
     for (const r of CTX.robos) for (const d of CTX.dias) { const v = RES[r].f[d]; if (isNaN(v)) continue; const k = chaveRobo[g] ? chaveRobo[g](r) : chaveDia[g](d);
       const a = acc[k] = acc[k] || { g: k, robos: new Set(), dias: new Set(), vals: [], ops: [] }; a.robos.add(r); a.dias.add(d); a.vals.push(v); }
     for (const o of CTX.opsF) { const k = chaveRobo[g] ? chaveRobo[g](o.r) : chaveDia[g](o.d); if (acc[k]) acc[k].ops.push(o); }
     const rows = Object.values(acc).map(a => { const s = a.vals.reduce((x, y) => x + y, 0), mo = M.operacoes(a.ops);
-      return { g: a.g, nr: a.robos.size, nd: a.dias.size, ndr: a.vals.length, tot: s, porDR: s / a.vals.length, porPregao: s / a.dias.size, pctPos: 100 * a.vals.filter(x => x > 0).length / a.vals.length, pior: Math.min(...a.vals), melhor: Math.max(...a.vals), nops: mo.n, exp: mo.exp, acerto: mo.acerto, pf: mo.pf }; });
+      return { g: a.g, nr: a.robos.size, nd: a.dias.size, ndr: a.vals.length, tot: s, porDR: s / a.vals.length, porPregao: s / a.dias.size, pctPos: 100 * a.vals.filter(x => x > 0).length / a.vals.length, aprov: (() => { const op = a.vals.filter(x => x !== 0); return op.length ? 100 * op.filter(x => x > 0).length / op.length : NaN; })(), pior: Math.min(...a.vals), melhor: Math.max(...a.vals), nops: mo.n, exp: mo.exp, acerto: mo.acerto, pf: mo.pf }; });
     host.innerHTML = `<div class="card"><div class="cab"><h2>Agrupar por</h2><div class="ctrl"><select id="gSel">${Object.keys(OPC).map(k => `<option value="${k}" ${k === g ? 'selected' : ''}>${OPC[k]}</option>`).join('')}</select></div></div>
-      <div class="sub" style="margin-bottom:6px">R$ por dia-robô = resultado médio de um robô num pregão. Alvo: R$ 100.</div><div id="gG"></div></div><div class="card"><div id="tG"></div></div>`;
+      <div class="sub" style="margin-bottom:6px">R$ por dia-robô = resultado médio de um robô num pregão. Alvo: R$ 100.</div><div id="gG"></div></div><div class="card"><div id="tG"></div></div>${g === 'tipoDia' ? '<div class="card" id="mT"></div>' : ''}`;
     $('gSel').onchange = e => { S.grupo = e.target.value; salvar(); R.grupos(host); };
     const ord = rows.slice().sort((a, b) => b.porDR - a.porDR);
     G.hbars($('gG'), { labels: ord.map(x => x.g.replace(/^\d: |^\d /, '')), vals: ord.map(x => x.porDR), fmtV: v => F.brl(v),
       tip: i => { const x = ord[i]; return `<b>${F.esc(x.g)}</b><div class="linha"><span>R$/dia-robô</span><span>${F.brl(x.porDR)}</span></div><div class="linha"><span>Total</span><span>${F.brl(x.tot)}</span></div><div class="linha"><span>Robôs / dias-robô</span><span>${x.nr} / ${x.ndr}</span></div>`; } });
     tabela($('tG'), 'grp', [{ k: 'g', t: OPC[g], l: 1, f: v => F.esc(String(v).replace(/^\d: |^\d /, '')) }, { k: 'nr', t: 'Robôs', f: F.n0 }, { k: 'nd', t: 'Pregões', f: F.n0 }, { k: 'ndr', t: 'Dias-robô', f: F.n0 },
-      { k: 'tot', t: 'Total', f: v => F.brl(v), cor: 1 }, { k: 'porDR', t: 'R$/dia-robô', f: v => F.brl(v), cor: 1 }, { k: 'porPregao', t: 'R$/pregão (soma)', f: v => F.brl(v), cor: 1 }, { k: 'pctPos', t: '% dias +', f: v => F.pct(v) },
+      { k: 'tot', t: 'Total', f: v => F.brl(v), cor: 1 }, { k: 'porDR', t: 'R$/dia-robô', f: v => F.brl(v), cor: 1 }, { k: 'porPregao', t: 'R$/pregão (soma)', f: v => F.brl(v), cor: 1 }, { k: 'pctPos', t: '% dias +', f: v => F.pct(v) }, { k: 'aprov', t: 'Aproveit.', f: v => F.pct(v) },
       { k: 'melhor', t: 'Melhor dia-robô', f: F.n0 }, { k: 'pior', t: 'Pior dia-robô', f: F.n0, cor: 1 }, { k: 'nops', t: 'Operações', f: F.n0 }, { k: 'exp', t: 'R$/operação', f: v => F.brl(v, 2), cor: 1 }, { k: 'acerto', t: '% venc.', f: v => F.pct(v) }, { k: 'pf', t: 'F. lucro', f: F.n2 }], rows, { sort: { k: 'porDR', d: -1 } });
+    if (g === 'tipoDia') matrizTipo($('mT'));
   };
+
+  /* 05/12: matriz robô x tipo do dia - R$/dia médio e aproveitamento (% dos dias operados no gain) em cada tipo */
+  function matrizTipo(host) {
+    const T = ['TA', 'TB', 'RV', 'LE', 'LN', 'LA'], GR = { TEND: ['TA', 'TB'], LAT: ['LE', 'LN'], VOL: ['LA', 'RV'] }, GN = { TEND: 'Tendência', LAT: 'Lateral', VOL: 'Volátil' };
+    const est = vs => { const n = vs.length; if (!n) return null; const m = vs.reduce((a, b) => a + b, 0) / n, op = vs.filter(x => x !== 0);
+      const sd = n > 1 ? Math.sqrt(vs.reduce((a, b) => a + (b - m) ** 2, 0) / (n - 1)) : 0; return { n, m, sd, ap: op.length ? 100 * op.filter(x => x > 0).length / op.length : NaN }; };
+    const tt = (a, b) => { if (!a || !b || a.n < 2 || b.n < 2) return 0; const se = Math.sqrt(a.sd ** 2 / a.n + b.sd ** 2 / b.n); return se > 0 ? (a.m - b.m) / se : 0; };
+    const linhas = [];
+    for (const r of CTX.robos) {
+      const por = {}; T.forEach(t => por[t] = []); const todos = [];
+      for (const d of CTX.dias) { const v = RES[r].f[d]; if (isNaN(v) || !DIA[d].tipo) continue; por[DIA[d].tipo].push(v); todos.push([DIA[d].tipo, v]); }
+      if (todos.length < 8) continue;
+      const cel = {}; T.forEach(t => cel[t] = est(por[t]));
+      let perfil = 'sem preferência clara', forte = false, best = -1e9, bk = null;
+      for (const k in GR) { const dentro = est(todos.filter(x => GR[k].includes(x[0])).map(x => x[1])), fora = est(todos.filter(x => !GR[k].includes(x[0])).map(x => x[1]));
+        if (!dentro) continue; const t = tt(dentro, fora); if (dentro.n >= 3 && dentro.m > best) { best = dentro.m; bk = k; }
+        if (dentro.n >= 5 && t >= 2) { perfil = 'bom em ' + GN[k]; forte = true; } else if (dentro.n >= 5 && t <= -2 && !forte) { perfil = 'evitar ' + GN[k]; forte = true; } }
+      if (!forte && bk) perfil = 'fraco: melhor em ' + GN[bk];
+      const tot = est(todos.map(x => x[1]));
+      linhas.push({ r, nome: ROB[r].n, n: tot.n, m: tot.m, ap: tot.ap, cel, perfil, forte });
+    }
+    linhas.sort((a, b) => b.m - a.m);
+    const c = x => { if (!x) return '<td class="mut">–</td>'; return `<td class="${F.cls(x.m)}" title="${x.n} dia(s) · aproveitamento ${isNaN(x.ap) ? '–' : F.pct(x.ap)}">${F.n0(x.m)}<div class="sub">${isNaN(x.ap) ? '–' : F.pct(x.ap)} · ${x.n}d</div></td>`; };
+    host.innerHTML = `<div class="cab"><h2>Perfil de cada robô por tipo de dia</h2></div>
+      <div class="sub" style="margin-bottom:6px">Célula = R$/dia médio; embaixo, aproveitamento (% dos dias operados no gain) e número de dias. Perfil "bom/evitar" só com o grupo diferente do resto em |t| ≥ 2 e ≥ 5 dias; "fraco" é só indicação: com poucos dias por tipo, não é prova. O tipo só é conhecido no fechamento: serve para montar a carteira com perfis diferentes, não para ligar/desligar robô no palpite.</div>
+      <div class="tw"><table class="t"><thead><tr><th class="l">Robô</th><th>Dias</th><th>R$/dia</th><th>Aproveit.</th>${T.map(t => `<th>${TIPO_NOME[t]}</th>`).join('')}<th class="l">Perfil</th></tr></thead><tbody>
+      ${linhas.map(x => `<tr><td class="l">${F.esc(x.nome)}</td><td>${x.n}</td><td class="${F.cls(x.m)}">${F.brl(x.m)}</td><td>${isNaN(x.ap) ? '–' : F.pct(x.ap)}</td>${T.map(t => c(x.cel[t])).join('')}<td class="l">${x.forte ? '<b>' + x.perfil + '</b>' : '<span class="mut">' + x.perfil + '</span>'}</td></tr>`).join('')}
+      </tbody></table></div>`;
+  }
 
   /* exporta para indicadores.js */
   window.P = { D, F, DIA, ROB, RES, OPS, OPS_R, SLOTS, SEM, R, get S() { return S; }, get CTX() { return CTX; }, salvar, tabela, csv, ligarNomes, ligarComp, abrirRobo, abrirAba, linkRobo, corComp, tile, acum, submerso, valsRobo, carteiraDiaria, render, $ };

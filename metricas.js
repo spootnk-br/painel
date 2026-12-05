@@ -71,7 +71,9 @@
     const n = v.length, o = { n, idx, v };
     if (!n) return o;
     o.tot = sum(v); o.porDia = o.tot / n; o.pctPos = 100 * v.filter(x => x > 0).length / n;
-    const vp = v.filter(x => x > 0), vn = v.filter(x => x < 0); o.mPos = mean(vp); o.mNeg = mean(vn); o.payoffD = vp.length && vn.length ? o.mPos / Math.abs(o.mNeg) : NaN;
+    const vp = v.filter(x => x > 0), vn = v.filter(x => x < 0);
+    // aproveitamento: % dos dias OPERADOS (resultado diferente de zero) que fecharam no gain
+    o.nOp = vp.length + vn.length; o.aprov = o.nOp ? 100 * vp.length / o.nOp : NaN; o.mPos = mean(vp); o.mNeg = mean(vn); o.payoffD = vp.length && vn.length ? o.mPos / Math.abs(o.mNeg) : NaN;
     o.best = Math.max(...v); o.worst = Math.min(...v); o.seqNeg = maxRun(v, x => x < 0);
     const s = sd(v); o.sd = s; o.sharpe = s > 0 ? o.porDia / s : NaN; o.tdia = o.sharpe * Math.sqrt(n);
     const dn = Math.sqrt(sum(v.map(x => Math.min(x, 0) ** 2)) / n); o.sortino = dn > 0 ? o.porDia / dn : NaN;
